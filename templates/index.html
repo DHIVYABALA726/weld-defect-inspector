@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LaserWeld AI Inspector v1.0</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+
+<div class="bg-grid"></div>
+
+<!-- ===================== HEADER ===================== -->
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark"><span class="brand-dot"></span></span>
+    <div class="brand-text">
+      <h1>LaserWeld <span>AI Inspector</span></h1>
+      <p>Industrial Surface Defect Detection System — v1.0</p>
+    </div>
+  </div>
+
+  <div class="status-pill {{ 'is-ready' if model_loaded else 'is-error' }}" id="modelStatus">
+    <span class="status-dot"></span>
+    <span id="modelStatusText">{{ 'Model Ready' if model_loaded else 'Model Not Loaded' }}</span>
+  </div>
+</header>
+
+<main class="layout">
+
+  <!-- ===================== LEFT: CAPTURE COLUMN ===================== -->
+  <section class="panel capture-panel">
+    <div class="panel-head">
+      <h2>01 · Acquire Sample</h2>
+      <p>Load a weld image or scan a live sample for inspection.</p>
+    </div>
+
+    <div class="mode-switch" id="modeSwitch">
+      <button class="mode-btn is-active" data-mode="upload" id="btnModeUpload">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4M12 4L7 9M12 4l5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Choose Image
+      </button>
+      <button class="mode-btn" data-mode="camera" id="btnModeCamera">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M4 8a2 2 0 0 1 2-2h1.2a1 1 0 0 0 .9-.55l.6-1.2A1 1 0 0 1 9.6 4h4.8a1 1 0 0 1 .9.55l.6 1.2a1 1 0 0 0 .9.55H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" stroke="currentColor" stroke-width="1.8"/></svg>
+        Use Camera
+      </button>
+      <span class="mode-slider" id="modeSlider"></span>
+    </div>
+
+    <!-- Upload mode -->
+    <div class="mode-view is-active" id="viewUpload">
+      <label class="dropzone" id="dropzone" for="fileInput">
+        <input type="file" id="fileInput" accept="image/png, image/jpeg, image/bmp, image/webp" hidden />
+        <svg class="dz-icon" viewBox="0 0 24 24" fill="none"><path d="M12 15V3M12 3 7.5 7.5M12 3l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <p class="dz-title">Drag &amp; drop a weld image</p>
+        <p class="dz-sub">or click to browse · PNG, JPG, WEBP up to 16MB</p>
+      </label>
+    </div>
+
+    <!-- Camera mode -->
+    <div class="mode-view" id="viewCamera">
+      <div class="camera-frame">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="canvas" hidden></canvas>
+        <div class="scan-line" id="cameraScanLine"></div>
+        <div class="camera-overlay-msg" id="cameraMsg">Requesting camera access…</div>
+      </div>
+      <div class="camera-controls">
+        <button class="btn btn-outline" id="btnStartCamera">Start Camera</button>
+        <button class="btn btn-accent" id="btnCapture" disabled>Capture Frame</button>
+        <button class="btn btn-outline btn-stop" id="btnStopCamera" disabled>Stop Camera</button>
+      </div>
+    </div>
+
+    <!-- Preview -->
+    <div class="preview-block" id="previewBlock" hidden>
+      <div class="preview-head">
+        <h3>Sample Preview</h3>
+        <button class="btn-text" id="btnClearPreview">Clear</button>
+      </div>
+      <div class="preview-frame">
+        <img id="previewImg" alt="Selected weld sample preview" />
+        <div class="scan-line" id="analyzeScanLine" hidden></div>
+      </div>
+      <button class="btn btn-primary btn-run" id="btnRunInspection">
+        <span class="btn-run-label">Run Inspection</span>
+        <span class="btn-run-spinner" hidden></span>
+      </button>
+    </div>
+  </section>
+
+  <!-- ===================== RIGHT: RESULTS COLUMN ===================== -->
+  <section class="panel results-panel">
+    <div class="panel-head">
+      <h2>02 · Inspection Result</h2>
+      <p>Defect classification and confidence readout.</p>
+    </div>
+
+    <div class="results-empty" id="resultsEmpty">
+      <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 3"/><path d="M9 12h6M12 9v6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      <p>No inspection run yet.</p>
+      <span>Load a sample and click <strong>Run Inspection</strong> to see results here.</span>
+    </div>
+
+    <div class="results-body" id="resultsBody" hidden>
+
+      <div class="result-top">
+        <div class="verdict-card" id="verdictCard">
+          <span class="verdict-label" id="verdictLabel">—</span>
+          <span class="verdict-sub" id="verdictTimestamp">—</span>
+        </div>
+
+        <div class="confidence-ring-wrap">
+          <svg class="confidence-ring" viewBox="0 0 120 120">
+            <circle class="ring-track" cx="60" cy="60" r="52"/>
+            <circle class="ring-fill" id="ringFill" cx="60" cy="60" r="52"/>
+          </svg>
+          <div class="confidence-ring-text">
+            <span id="confidenceValue">0</span><small>%</small>
+            <p>Confidence</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="result-image-frame">
+        <img id="resultImg" alt="Annotated inspection result" />
+      </div>
+
+      <div class="defect-list" id="defectList">
+        <!-- defect rows injected by JS -->
+      </div>
+
+      <div class="result-actions">
+        <a class="btn btn-outline" id="btnDownload" download>Download Result</a>
+        <button class="btn btn-text-accent" id="btnNewInspection">New Inspection</button>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- ===================== HISTORY ===================== -->
+<section class="panel history-panel">
+  <div class="panel-head history-head">
+    <div>
+      <h2>03 · Inspection History</h2>
+      <p>Most recent scans from this session.</p>
+    </div>
+    <button class="btn-text" id="btnClearHistory">Clear history</button>
+  </div>
+  <div class="history-grid" id="historyGrid">
+    <p class="history-empty" id="historyEmpty">No previous inspections yet.</p>
+  </div>
+</section>
+
+<footer class="footer">
+  <p>LaserWeld AI Inspector · Deep Learning-Based Machine Vision for Laser Weld Surface Defect Inspection</p>
+  <p class="footer-sub">Department of Production Engineering · PSG College of Technology</p>
+</footer>
+
+<div class="toast" id="toast"></div>
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
